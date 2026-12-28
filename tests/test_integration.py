@@ -1,6 +1,6 @@
 """Tests de l'intégration dans un Home Assistant de test.
 
-Utilise pytest-homeassistant-custom-component : un vrai ``hass`` avec un recorder
+Utilise pytest-homeassistant : un vrai ``hass`` avec un recorder
 SQLite en mémoire. On relit les statistiques comme le tableau Énergie (``change``
 par jour) et on les compare aux consommations du CSV.
 
@@ -14,8 +14,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from pytest_homeassistant_custom_component.components.recorder.common import (
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
 

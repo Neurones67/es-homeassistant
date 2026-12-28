@@ -7,23 +7,25 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from pathlib import Path
+import time
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
 )
-from pytest_homeassistant_custom_component.components.recorder.common import (
+from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
 
-from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder import get_instance, statistics as recorder_statistics
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from custom_components.es_strasbourg import statistics as es_statistics
 from custom_components.es_strasbourg.const import (
     CONF_NAME,
     CONF_POWER,
@@ -120,6 +122,33 @@ async def test_daily_cost_matches_tariff(
 
 def _kwh(day: date) -> int:
     return next(r.consumption_kwh for r in parse_csv(SAMPLE.read_bytes()) if r.day == day)
+
+
+async def test_cost_waits_for_running_energy_import(
+    recorder_mock, hass: HomeAssistant, enable_custom_integrations, tmp_path, cre_offline
+) -> None:
+    """L'écriture de l'énergie est sortie de la file du recorder mais pas terminée."""
+    real_import = recorder_statistics.import_statistics
+    real_add = es_statistics.async_add_external_statistics
+
+    def slow_import(*args, **kwargs):
+        time.sleep(0.5)
+        return real_import(*args, **kwargs)
+
+    def add_then_let_recorder_start(*args, **kwargs):
+        real_add(*args, **kwargs)
+        time.sleep(0.2)
+
+    await _setup(hass, tmp_path, power=6)
+    with (
+        patch.object(recorder_statistics, "import_statistics", slow_import),
+        patch.object(
+            es_statistics, "async_add_external_statistics", add_then_let_recorder_start
+        ),
+    ):
+        await _import_sample(hass, tmp_path)
+
+    assert set(await _daily_changes(hass, COST_STATISTIC_ID)) >= set(_expected_daily_cost(6))
 
 
 async def test_no_cost_without_power(
