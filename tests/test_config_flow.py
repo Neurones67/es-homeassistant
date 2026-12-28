@@ -102,6 +102,7 @@ async def test_options_flow_updates_and_reloads(flow_hass: HomeAssistant) -> Non
     await flow_hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.title == "Autre nom"
     assert entry.options == {
         CONF_IMAP_ENTRY: "compte-imap",
         CONF_SENDER: "",
@@ -112,9 +113,11 @@ async def test_options_flow_updates_and_reloads(flow_hass: HomeAssistant) -> Non
 
 @pytest.mark.parametrize("lang", ["fr", "en"])
 def test_translations_cover_form_fields(lang: str) -> None:
-    """Chaque champ du formulaire a un libellé, dans l'assistant et les options."""
+    """Chaque champ du formulaire a un libellé et une aide, et les services sont traduits."""
     strings = json.loads((INTEGRATION_DIR / "translations" / f"{lang}.json").read_text())
     fields = {CONF_IMAP_ENTRY, CONF_SENDER, CONF_NAME, CONF_POWER}
     assert set(strings["config"]["step"]["user"]["data"]) == fields
+    assert set(strings["config"]["step"]["user"]["data_description"]) == fields
     assert set(strings["options"]["step"]["init"]["data"]) == fields
-    assert "import_csv" in strings["services"]
+    assert set(strings["options"]["step"]["init"]["data_description"]) == fields
+    assert {"import_csv", "clear_statistics"} <= set(strings["services"])

@@ -26,6 +26,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
+from custom_components.es_strasbourg import _decode_part, _select_csv_part
 from custom_components.es_strasbourg.const import (
     CONF_IMAP_ENTRY,
     CONF_NAME,
@@ -275,7 +276,41 @@ async def test_imap_event_imports_attachment(es_hass: HomeAssistant) -> None:
     assert calls == [{"entry": "entry-test", "uid": "42", "part": "1"}]
     expected = _expected_daily()
     changes = await _daily_changes(es_hass, min(expected), max(expected))
-    assert len(changes) >= len(expected) - 1
+    assert changes == expected
+
+
+def test_decode_part_quoted_printable_and_utf8() -> None:
+    decoded = _decode_part(
+        {
+            "content_transfer_encoding": "quoted-printable",
+            "part_data": (
+                "Date;Nature rel=E8ve;Consommation (kWh);Index;;\r\n"
+                "01-09-2026;estim=E9e;7;13 500;;=\r\n"
+            ),
+        }
+    )
+    assert decoded == (
+        b"Date;Nature rel\xe8ve;Consommation (kWh);Index;;\r\n"
+        b"01-09-2026;estim\xe9e;7;13 500;;"
+    )
+    assert parse_csv(decoded)[0].index_kwh == 13500
+
+    utf8_text = (
+        "Date;Nature relève;Consommation (kWh);Index;;\n"
+        "01-09-2026;evt réelle €;7;13 500;;\n"
+    )
+    utf8_bytes = _decode_part({"content_transfer_encoding": "8bit", "part_data": utf8_text})
+    assert "€" in utf8_bytes.decode("utf-8")
+
+
+def test_select_csv_part_skips_named_non_csv() -> None:
+    parts = {
+        "0": {"content_type": "text/html"},
+        "1": {"content_type": "application/octet-stream", "filename": "facture.pdf"},
+    }
+    assert _select_csv_part(parts) is None
+    parts["2"] = {"content_type": "application/octet-stream"}
+    assert _select_csv_part(parts) == "2"
 
 
 async def test_imap_event_other_sender_ignored(es_hass: HomeAssistant) -> None:

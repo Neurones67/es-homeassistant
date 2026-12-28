@@ -22,13 +22,14 @@ from datetime import datetime
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
 import logging
+import quopri
 
 import voluptuous as vol
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, ServiceCall, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.service import async_register_admin_service
@@ -89,6 +90,9 @@ def _select_csv_part(parts: dict) -> str | None:
         if _decode_filename(meta.get("filename") or "").endswith(".csv"):
             return key
     for key, meta in parts.items():
+        # Évite de télécharger une pièce jointe explicitement nommée autrement (ex. facture.pdf).
+        if meta.get("filename"):
+            continue
         if (meta.get("content_type") or "").lower() in CSV_CONTENT_TYPES:
             return key
     return None
@@ -101,16 +105,16 @@ def _decode_part(response: dict) -> bytes | None:
         _LOGGER.error("Réponse imap.fetch_part sans part_data : %s", response)
         return None
     encoding = (response.get("content_transfer_encoding") or "").lower()
+    raw_bytes = raw.encode("utf-8") if isinstance(raw, str) else raw
     if encoding == "base64":
         try:
-            return base64.b64decode(raw)
+            return base64.b64decode(raw_bytes)
         except (ValueError, TypeError):
             _LOGGER.exception("Décodage base64 de la pièce jointe impossible")
             return None
-    if isinstance(raw, str):
-        # 7bit / 8bit / quoted-printable simple : on repasse en octets bruts.
-        return raw.encode("latin-1", errors="replace")
-    return raw
+    if encoding == "quoted-printable":
+        return quopri.decodestring(raw_bytes)
+    return raw_bytes
 
 
 @dataclass
@@ -118,29 +122,28 @@ class EsRuntimeData:
     """Données d'exécution de l'entrée (entry.runtime_data)."""
 
     tariffs: TariffProvider
-    # Sérialise les recalculs du coût (import, rafraîchissement du barème).
-    cost_lock: asyncio.Lock
+    # Sérialise les imports, recalculs du coût et suppressions de statistiques.
+    import_lock: asyncio.Lock
 
 
 type EsConfigEntry = ConfigEntry[EsRuntimeData]
 
 
-async def _async_update_cost(hass: HomeAssistant, entry: EsConfigEntry) -> None:
-    """Recalcule la statistique de coût si une puissance souscrite est choisie."""
+async def _async_update_cost_unlocked(hass: HomeAssistant, entry: EsConfigEntry) -> None:
+    """Recalcule le coût si une puissance est choisie (à appeler sous import_lock)."""
     power = entry.options.get(CONF_POWER)
     runtime = entry.runtime_data
     if not power or runtime.tariffs.table is None:
         return
     name = entry.options.get(CONF_NAME, DEFAULT_NAME) + COST_NAME_SUFFIX
-    async with runtime.cost_lock:
-        await async_rebuild_cost(
-            hass,
-            DEFAULT_STATISTIC_ID,
-            COST_STATISTIC_ID,
-            name,
-            runtime.tariffs.table,
-            int(power),
-        )
+    await async_rebuild_cost(
+        hass,
+        DEFAULT_STATISTIC_ID,
+        COST_STATISTIC_ID,
+        name,
+        runtime.tariffs.table,
+        int(power),
+    )
 
 
 async def _async_import_content(
@@ -151,9 +154,10 @@ async def _async_import_content(
         _LOGGER.warning("CSV ES vide ou non reconnu")
         return 0
     name = entry.options.get(CONF_NAME, DEFAULT_NAME)
-    count = await async_import_records(hass, records, DEFAULT_STATISTIC_ID, name)
-    if count:
-        await _async_update_cost(hass, entry)
+    async with entry.runtime_data.import_lock:
+        count = await async_import_records(hass, records, DEFAULT_STATISTIC_ID, name)
+        if count:
+            await _async_update_cost_unlocked(hass, entry)
     return count
 
 
@@ -197,19 +201,36 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _handle_clear_statistics(call: ServiceCall) -> None:
         """Supprime tout l'historique importé (énergie et coût)."""
-        done = asyncio.Event()
-        get_instance(hass).async_clear_statistics(
-            [DEFAULT_STATISTIC_ID, COST_STATISTIC_ID],
-            on_done=lambda: hass.loop.call_soon_threadsafe(done.set),
-        )
-        # On attend la fin réelle : un import lancé juste après repart de zéro.
-        async with asyncio.timeout(CLEAR_STATISTICS_TIMEOUT):
-            await done.wait()
+        entries = hass.config_entries.async_loaded_entries(DOMAIN)
+
+        async def _clear() -> None:
+            done = asyncio.Event()
+            get_instance(hass).async_clear_statistics(
+                [DEFAULT_STATISTIC_ID, COST_STATISTIC_ID],
+                on_done=lambda: hass.loop.call_soon_threadsafe(done.set),
+            )
+            # On attend la fin réelle : un import lancé juste après repart de zéro.
+            try:
+                async with asyncio.timeout(CLEAR_STATISTICS_TIMEOUT):
+                    await done.wait()
+            except TimeoutError as err:
+                raise HomeAssistantError(
+                    f"Délai dépassé ({CLEAR_STATISTICS_TIMEOUT} s) lors de la "
+                    "suppression des statistiques."
+                ) from err
+
+        if entries:
+            async with entries[0].runtime_data.import_lock:
+                await _clear()
+        else:
+            await _clear()
         _LOGGER.warning(
             "Statistiques « %s » et « %s » supprimées", DEFAULT_STATISTIC_ID, COST_STATISTIC_ID
         )
 
-    hass.services.async_register(
+    # Lecture de fichiers locaux et écriture de stats long terme : réservés aux admins.
+    async_register_admin_service(
+        hass,
         DOMAIN,
         SERVICE_IMPORT_CSV,
         _handle_import_csv,
@@ -229,18 +250,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: EsConfigEntry) -> bool:
     sender = entry.options.get(CONF_SENDER, "")
 
     tariffs = TariffProvider(hass)
-    await tariffs.async_load()
-    entry.runtime_data = EsRuntimeData(tariffs=tariffs, cost_lock=asyncio.Lock())
+    if entry.options.get(CONF_POWER):
+        await tariffs.async_load()
+    entry.runtime_data = EsRuntimeData(tariffs=tariffs, import_lock=asyncio.Lock())
 
     if entry.options.get(CONF_POWER):
 
         async def _refresh_tariffs(startup: bool = False) -> None:
             try:
-                if startup:
-                    # Options (puissance) peut-être modifiées : recalcul d'office.
-                    await _async_update_cost(hass, entry)
-                if await tariffs.async_refresh():
-                    await _async_update_cost(hass, entry)
+                changed = await tariffs.async_refresh()
+                if startup or changed:
+                    # Au démarrage, la puissance a pu changer : un seul recalcul.
+                    async with entry.runtime_data.import_lock:
+                        await _async_update_cost_unlocked(hass, entry)
             except Exception:  # noqa: BLE001 - tâche de fond : on log seulement
                 _LOGGER.exception("Échec de la mise à jour du coût")
 

@@ -146,7 +146,8 @@ Si une puissance souscrite est configurée, choisissez ensuite, pour le coût,
 
 Avec une puissance souscrite, l'intégration tient à jour une seconde statistique,
 `es_strasbourg:cost` (en euros) : pour chaque jour, **consommation × prix TTC du
-kWh en vigueur ce jour-là + abonnement TTC du jour** (abonnement annuel / 365).
+kWh en vigueur ce jour-là + abonnement TTC du jour** (abonnement annuel / 365, ou
+366 les années bissextiles).
 L'historique est donc chiffré au bon tarif, y compris lors des changements de
 février et d'août.
 
@@ -182,19 +183,20 @@ février et d'août.
 
 ## Tests
 
-Le parseur se teste sans Home Assistant :
+Le parseur et le calcul tarifaire se testent sans Home Assistant :
 
 ```bash
 python3 tests/test_csv_parser.py
 ```
 
-Les tests complets (`tests/test_integration.py`) démarrent un Home Assistant de
-test avec un recorder SQLite en mémoire. Ils vérifient, jour par jour, que la
-consommation vue par le tableau Énergie correspond au CSV (y compris pour des
-imports successifs qui se chevauchent, et pour la réception simulée d'un mail IMAP).
-`tests/test_config_flow.py` couvre l'assistant et l'écran Options. Les mêmes tests,
-ainsi que les validations HACS et hassfest, tournent sur GitHub Actions
-(`.github/workflows/validate.yml`) :
+Les tests complets (`tests/test_integration.py` et `tests/test_cost.py`) démarrent
+un Home Assistant de test avec un recorder SQLite en mémoire. Ils vérifient, jour
+par jour, que la consommation et le coût vus par le tableau Énergie correspondent
+au CSV (y compris pour des imports successifs qui se chevauchent, le calcul de
+coût au tarif bleu et la réception simulée d'un mail IMAP). `tests/test_tariff.py`
+couvre le barème CRE et `tests/test_config_flow.py` couvre l'assistant et l'écran
+Options. Les mêmes tests, ainsi que les validations HACS, hassfest et Ruff,
+tournent sur GitHub Actions (`.github/workflows/validate.yml`) :
 
 ```bash
 python3 -m venv .venv
@@ -236,7 +238,7 @@ scripts/ha-dev.sh reset      # tout effacer (compte, statistiques)
 
 ```
 custom_components/es_strasbourg/   # l'intégration (assistant : config_flow.py)
-tests/                             # tests parseur, intégration, assistant
+tests/                             # tests parseur, tarif, coût, intégration, assistant
 scripts/ha-dev.sh                  # instance HA jetable (podman/docker)
 hacs.json                          # métadonnées HACS
 requirements_test.txt              # dépendances de test (versions figées)

@@ -14,7 +14,7 @@
           "imap_entry": "Mailbox receiving the ES CSV files. Leave empty to listen to all IMAP accounts.",
           "sender": "Text searched in the sender address (case-insensitive). ES sends from vos-mesures-maconsolinky@strasbourg-electricite-reseaux.fr. Leave empty to accept any sender.",
           "name": "Name shown in the Energy dashboard.",
-          "power_kva": "To compute the cost at the regulated blue tariff, Base option (CRE price list, incl. taxes and subscription). Leave empty to skip cost computation."
+          "power_kva": "To compute the cost at the regulated blue tariff, Base option (CRE price list, incl. taxes and subscription). Leave empty to disable future recalculations (existing cost history is kept until cleared)."
         }
       }
     },
@@ -36,7 +36,7 @@
           "imap_entry": "Mailbox receiving the ES CSV files. Leave empty to listen to all IMAP accounts.",
           "sender": "Text searched in the sender address (case-insensitive). Leave empty to accept any sender.",
           "name": "Name shown in the Energy dashboard.",
-          "power_kva": "To compute the cost at the regulated blue tariff, Base option (CRE price list, incl. taxes and subscription). Leave empty to skip cost computation."
+          "power_kva": "To compute the cost at the regulated blue tariff, Base option (CRE price list, incl. taxes and subscription). Leave empty to disable future recalculations (existing cost history is kept until cleared)."
         }
       }
     }
@@ -54,7 +54,7 @@
     },
     "clear_statistics": {
       "name": "Delete imported history",
-      "description": "Permanently deletes the whole imported consumption statistic (administrators only). Use it before re-importing everything, starting with the oldest CSV."
+      "description": "Permanently deletes the imported statistics (consumption and cost, administrators only). Use it before re-importing everything, starting with the oldest CSV."
     }
   }
 }

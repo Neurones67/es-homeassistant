@@ -119,7 +119,11 @@ class EsStrasbourgOptionsFlow(OptionsFlowWithReload):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
-            return self.async_create_entry(data=_clean(user_input))
+            options = _clean(user_input)
+            self.hass.config_entries.async_update_entry(
+                self.config_entry, title=options[CONF_NAME]
+            )
+            return self.async_create_entry(data=options)
 
         return self.async_show_form(
             step_id="init", data_schema=_schema(dict(self.config_entry.options))

@@ -41,6 +41,11 @@ from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+try:
+    from homeassistant.components.recorder.models import StatisticMeanType
+except ImportError:  # cœur antérieur à l'introduction de mean_type
+    StatisticMeanType = None  # type: ignore[assignment,misc]
+
 from .const import DOMAIN, UNIT_EUR, UNIT_KWH
 from .csv_parser import ConsumptionRecord
 from .tariff import TariffTable, compute_cumulative_cost
@@ -67,20 +72,26 @@ def _build_metadata(
         "has_sum": True,
     }
 
-    try:
-        from homeassistant.components.recorder.models import StatisticMeanType
-
+    if StatisticMeanType is not None:
         metadata["mean_type"] = StatisticMeanType.NONE  # type: ignore[typeddict-unknown-key]
-    except ImportError:  # cœur antérieur à l'introduction de mean_type
-        pass
 
     # kWh appartient au convertisseur d'énergie ; l'euro n'a pas de convertisseur.
     metadata["unit_class"] = unit_class  # type: ignore[typeddict-unknown-key]
     return metadata
 
 
+async def _async_wait_recorder(hass: HomeAssistant) -> None:
+    """Attend que les tâches déjà mises en file dans le recorder soient écrites."""
+    # async_block_till_done() ne suffit pas : il rend la main si la file est vide,
+    # même quand le dernier import est encore en cours d'écriture.
+    written: asyncio.Future[None] = hass.loop.create_future()
+    get_instance(hass).queue_task(SynchronizeTask(written))
+    await written
+
+
 async def _async_get_offset(hass: HomeAssistant, statistic_id: str) -> float | None:
     """Décalage ``sum - state`` de la dernière statistique existante, sinon None."""
+    await _async_wait_recorder(hass)
     last = await get_instance(hass).async_add_executor_job(
         get_last_statistics, hass, 1, statistic_id, False, {"state", "sum"}
     )
@@ -143,11 +154,7 @@ async def async_rebuild_cost(
     """Recalcule toute la statistique de coût depuis l'énergie. Renvoie le nb de points."""
     recorder = get_instance(hass)
     # Les imports d'énergie sont mis en file : on attend qu'ils soient écrits.
-    # async_block_till_done() ne suffit pas : il rend la main si la file est vide,
-    # même quand le dernier import est encore en cours d'écriture.
-    written: asyncio.Future[None] = hass.loop.create_future()
-    recorder.queue_task(SynchronizeTask(written))
-    await written
+    await _async_wait_recorder(hass)
     rows = (
         await recorder.async_add_executor_job(
             statistics_during_period,

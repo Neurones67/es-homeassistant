@@ -125,10 +125,10 @@ def parse_csv(content: bytes | str) -> list[ConsumptionRecord]:
         Liste de :class:`ConsumptionRecord` triée par date croissante. Seules les
         lignes possédant une date valide sont conservées.
     """
-    text = _decode(content) if isinstance(content, bytes) else content
+    text = _decode(content) if isinstance(content, bytes) else content.lstrip("\ufeff")
 
     reader = csv.reader(io.StringIO(text), delimiter=";")
-    records: list[ConsumptionRecord] = []
+    by_day: dict[date, ConsumptionRecord] = {}
     pairs: list[tuple[int, int]] | None = None
 
     for row in reader:
@@ -170,14 +170,14 @@ def parse_csv(content: bytes | str) -> list[ConsumptionRecord]:
                 if consumption_kwh is not None:
                     break
 
-        records.append(
-            ConsumptionRecord(
-                day=day,
-                nature=_parse_nature(row[1]),
-                consumption_kwh=consumption_kwh,
-                index_kwh=index_kwh,
-            )
+        record = ConsumptionRecord(
+            day=day,
+            nature=_parse_nature(row[1]),
+            consumption_kwh=consumption_kwh,
+            index_kwh=index_kwh,
         )
+        previous = by_day.get(day)
+        if previous is None or record.index_kwh is not None or previous.index_kwh is None:
+            by_day[day] = record
 
-    records.sort(key=lambda r: r.day)
-    return records
+    return [by_day[day] for day in sorted(by_day)]

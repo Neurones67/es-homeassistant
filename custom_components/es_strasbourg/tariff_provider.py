@@ -31,9 +31,9 @@ async def async_fetch_cre_csv(hass: HomeAssistant) -> str:
     """Télécharge le CSV « Option Base » de la CRE (texte ASCII)."""
     session = async_get_clientsession(hass)
     async with asyncio.timeout(FETCH_TIMEOUT):
-        response = await session.get(CRE_TARIFF_URL)
-        response.raise_for_status()
-        return (await response.read()).decode("utf-8-sig", errors="replace")
+        async with session.get(CRE_TARIFF_URL) as response:
+            response.raise_for_status()
+            return (await response.read()).decode("utf-8-sig", errors="replace")
 
 
 class TariffProvider:
@@ -47,16 +47,31 @@ class TariffProvider:
         self.source: str = "aucune"
 
     async def async_load(self) -> None:
-        """Charge le cache local, ou à défaut la copie embarquée."""
-        stored = await self._store.async_load()
-        if stored and self._apply(stored.get("csv", "")):
-            self.source = f"CRE (téléchargé le {stored.get('fetched', '?')})"
-            return
-
+        """Charge la source la plus récente entre le cache local et la copie embarquée."""
         path = Path(__file__).parent / EMBEDDED_TARIFF_FILE
         embedded = await self._hass.async_add_executor_job(path.read_text, "utf-8")
-        if not self._apply(embedded):
-            raise ValueError(f"Barème embarqué illisible : {path}")
+        try:
+            embedded_periods = parse_tariff_csv(embedded)
+        except ValueError as err:
+            raise ValueError(f"Barème embarqué illisible : {path}") from err
+
+        stored = await self._store.async_load()
+        if stored:
+            try:
+                stored_periods = parse_tariff_csv(stored.get("csv", ""))
+            except ValueError as err:
+                _LOGGER.debug("CSV tarifaire en cache rejeté : %s", err)
+                stored_periods = []
+            if stored_periods and max(p.start for p in stored_periods) >= max(
+                p.start for p in embedded_periods
+            ):
+                self._periods = stored_periods
+                self.table = TariffTable(stored_periods)
+                self.source = f"CRE (téléchargé le {stored.get('fetched', '?')})"
+                return
+
+        self._periods = embedded_periods
+        self.table = TariffTable(embedded_periods)
         self.source = "copie embarquée"
 
     async def async_refresh(self) -> bool:
@@ -72,22 +87,13 @@ class TariffProvider:
         except ValueError as err:
             _LOGGER.warning("Barème CRE téléchargé illisible (%s) : on garde %s", err, self.source)
             return False
-        # Comparaison des barèmes, pas du texte (fins de ligne CRLF/LF).
-        if periods == self._periods:
+        # Comparaison des barèmes sans tenir compte de l'ordre ni des fins de ligne.
+        if self._periods is not None and frozenset(periods) == frozenset(self._periods):
             return False
-        self._apply(csv_text)
+        self._periods, self.table = periods, TariffTable(periods)
 
         fetched = dt_util.now().date().isoformat()
         await self._store.async_save({"csv": csv_text, "fetched": fetched})
         self.source = f"CRE (téléchargé le {fetched})"
         _LOGGER.info("Barème tarif bleu mis à jour depuis la CRE")
-        return True
-
-    def _apply(self, csv_text: str) -> bool:
-        try:
-            periods = parse_tariff_csv(csv_text)
-        except ValueError as err:
-            _LOGGER.debug("CSV tarifaire rejeté : %s", err)
-            return False
-        self._periods, self.table = periods, TariffTable(periods)
         return True

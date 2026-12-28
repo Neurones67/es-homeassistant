@@ -143,6 +143,32 @@ def test_nc_values_treated_as_missing() -> None:
     ]
 
 
+def test_utf8_bom_in_str_input() -> None:
+    text = (
+        "\ufeffDate;Nature relève;Consommation (kWh);Index;;\n"
+        "01-09-2026;evt réelle;5;13 500;;\n"
+    )
+    records = parse_csv(text)
+    assert len(records) == 1
+    assert records[0].day == date(2026, 9, 1)
+    assert records[0].index_kwh == 13500
+
+
+def test_duplicate_dates_deduplicated() -> None:
+    text = (
+        "Date;Nature relève;Consommation (kWh);Index;;\n"
+        "01-09-2026;estimée;5;13 500;;\n"
+        "01-09-2026;evt réelle;6;13 501;;\n"
+        "02-09-2026;evt réelle;7;13 507;;\n"
+        "02-09-2026;evt réelle;NC;NC;;\n"
+    )
+    records = parse_csv(text)
+    assert [(r.day, r.nature, r.index_kwh) for r in records] == [
+        (date(2026, 9, 1), REAL, 13501),
+        (date(2026, 9, 2), REAL, 13507),
+    ]
+
+
 if __name__ == "__main__":
     # Exécution directe sans pytest.
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
