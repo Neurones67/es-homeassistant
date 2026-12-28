@@ -1,4 +1,5 @@
-# Fournit homeassistant (2026.9.3) et les fixtures de test (hass, recorder_mock…).
-pytest-homeassistant-custom-component==0.13.375
+# Fournit homeassistant (même version) et les fixtures de test (hass, recorder_mock…).
+# L'extra bluetooth fixe habluetooth, que les fixtures patchent même sans Bluetooth.
+pytest-homeassistant[bluetooth]==2026.12.3
 # Requis par l'intégration imap, dont dépend es_strasbourg.
 aioimaplib==2.0.3

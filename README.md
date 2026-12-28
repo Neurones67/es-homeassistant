@@ -31,7 +31,7 @@ quand une valeur *estimée* est remplacée plus tard par une *réelle*).
 
 ## Prérequis
 
-- Home Assistant **2026.9** ou plus récent (version testée).
+- Home Assistant **2026.9** ou plus récent (tests exécutés sur la 2026.12.3).
 - [HACS](https://hacs.xyz/) pour l'installation.
 - L'intégration **`recorder`** active (par défaut).
 - Un compte mail accessible en **IMAP** (idéalement une adresse dédiée).

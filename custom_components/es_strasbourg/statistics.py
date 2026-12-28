@@ -26,6 +26,7 @@ des imports.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import logging
 
@@ -36,6 +37,7 @@ from homeassistant.components.recorder.statistics import (
     get_last_statistics,
     statistics_during_period,
 )
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
@@ -141,7 +143,11 @@ async def async_rebuild_cost(
     """Recalcule toute la statistique de coût depuis l'énergie. Renvoie le nb de points."""
     recorder = get_instance(hass)
     # Les imports d'énergie sont mis en file : on attend qu'ils soient écrits.
-    await recorder.async_block_till_done()
+    # async_block_till_done() ne suffit pas : il rend la main si la file est vide,
+    # même quand le dernier import est encore en cours d'écriture.
+    written: asyncio.Future[None] = hass.loop.create_future()
+    recorder.queue_task(SynchronizeTask(written))
+    await written
     rows = (
         await recorder.async_add_executor_job(
             statistics_during_period,
