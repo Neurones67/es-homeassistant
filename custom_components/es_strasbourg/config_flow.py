@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 import voluptuous as vol
-
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -33,7 +32,6 @@ from .const import (
     DOMAIN,
     IMAP_DOMAIN,
 )
-
 
 # Puissances disponibles dans l'historique CRE du tarif bleu option Base.
 POWER_CHOICES = [3, 6, 9, 12, 15]

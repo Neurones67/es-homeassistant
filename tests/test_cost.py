@@ -5,13 +5,18 @@ Le téléchargement du barème CRE est toujours simulé (aucun accès réseau).
 
 from __future__ import annotations
 
+import time
 from datetime import date, timedelta
 from pathlib import Path
-import time
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
 import pytest
+from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder import statistics as recorder_statistics
+from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -19,11 +24,6 @@ from pytest_homeassistant.common import (
 from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
 )
-
-from homeassistant.components.recorder import get_instance, statistics as recorder_statistics
-from homeassistant.components.recorder.statistics import statistics_during_period
-from homeassistant.core import HomeAssistant
-from homeassistant.util import dt as dt_util
 
 from custom_components.es_strasbourg import statistics as es_statistics
 from custom_components.es_strasbourg.const import (

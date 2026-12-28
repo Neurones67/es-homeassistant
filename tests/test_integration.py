@@ -14,17 +14,16 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
-from pytest_homeassistant.components.recorder.common import (
-    async_wait_recording_done,
-)
-
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.components.recorder.common import (
+    async_wait_recording_done,
+)
 
 from custom_components.es_strasbourg import _decode_part, _select_csv_part
 from custom_components.es_strasbourg.const import (
@@ -116,7 +115,7 @@ async def test_import_csv_daily_consumption_matches(es_hass: HomeAssistant, tmp_
     }
     assert not mismatches, (
         f"{len(mismatches)} jours faux (HA, CSV), ex. : "
-        f"{dict(list(sorted(mismatches.items()))[:5])}"
+        f"{dict(sorted(mismatches.items())[:5])}"
     )
 
 

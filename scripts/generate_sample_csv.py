@@ -16,10 +16,10 @@ Fichiers produits à la racine du dépôt :
 
 from __future__ import annotations
 
-from datetime import date, timedelta
 import math
-from pathlib import Path
 import random
+from datetime import date, timedelta
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FIELDS = 20

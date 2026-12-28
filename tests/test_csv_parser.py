@@ -11,6 +11,7 @@ Lançable sans Home Assistant :
 
 from __future__ import annotations
 
+import itertools
 import sys
 from datetime import date
 from pathlib import Path
@@ -19,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "custom_components" / "es_strasbourg"))
 
-from csv_parser import ESTIMATED, REAL, parse_csv  # noqa: E402
+from csv_parser import ESTIMATED, REAL, parse_csv
 
 SAMPLE = ROOT / "export_consommations_energie.csv"
 # Export multi-couples (Consommation;Index)x2, cas d'un changement de compteur.
@@ -66,7 +67,7 @@ def test_estimated_vs_real_detected() -> None:
 def test_index_matches_consumption_delta() -> None:
     # Invariant clé : consommation(D) == index(D+1) - index(D).
     records = _load()
-    for cur, nxt in zip(records, records[1:]):
+    for cur, nxt in itertools.pairwise(records):
         if cur.consumption_kwh is None or cur.index_kwh is None or nxt.index_kwh is None:
             continue
         assert nxt.index_kwh - cur.index_kwh == cur.consumption_kwh, cur.day
@@ -82,7 +83,7 @@ def test_parses_utf8_and_text_input() -> None:
 
 def test_no_date_gaps() -> None:
     records = _load()
-    for cur, nxt in zip(records, records[1:]):
+    for cur, nxt in itertools.pairwise(records):
         assert (nxt.day - cur.day).days == 1, f"trou entre {cur.day} et {nxt.day}"
 
 
@@ -112,7 +113,7 @@ def test_multi_pair_switch_is_continuous() -> None:
 
 def test_multi_pair_invariant_and_monotonic() -> None:
     records = parse_csv(SAMPLE_MULTI.read_bytes())
-    for cur, nxt in zip(records, records[1:]):
+    for cur, nxt in itertools.pairwise(records):
         assert nxt.index_kwh >= cur.index_kwh  # index cumulé croissant
         if cur.consumption_kwh is None:
             continue

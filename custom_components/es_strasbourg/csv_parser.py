@@ -40,7 +40,7 @@ import io
 from dataclasses import dataclass
 from datetime import date, datetime
 
-__all__ = ["ConsumptionRecord", "parse_csv", "REAL", "ESTIMATED"]
+__all__ = ["ESTIMATED", "REAL", "ConsumptionRecord", "parse_csv"]
 
 REAL = "real"
 ESTIMATED = "estimated"

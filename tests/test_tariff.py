@@ -5,16 +5,16 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import date
 from pathlib import Path
-import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "custom_components" / "es_strasbourg"))
 
-from tariff import TariffTable, compute_cumulative_cost, parse_tariff_csv  # noqa: E402
+from tariff import TariffTable, compute_cumulative_cost, parse_tariff_csv
 
 EMBEDDED = ROOT / "custom_components" / "es_strasbourg" / "data" / "cre_option_base.csv"
 

@@ -17,15 +17,14 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
+import quopri
 from dataclasses import dataclass
 from datetime import datetime
 from email.errors import HeaderParseError
 from email.header import decode_header, make_header
-import logging
-import quopri
 
 import voluptuous as vol
-
 from homeassistant.components.recorder import get_instance
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, ServiceCall, SupportsResponse
@@ -263,7 +262,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EsConfigEntry) -> bool:
                     # Au démarrage, la puissance a pu changer : un seul recalcul.
                     async with entry.runtime_data.import_lock:
                         await _async_update_cost_unlocked(hass, entry)
-            except Exception:  # noqa: BLE001 - tâche de fond : on log seulement
+            except Exception:  # tâche de fond : on log seulement
                 _LOGGER.exception("Échec de la mise à jour du coût")
 
         async def _periodic_refresh(_now: datetime) -> None:
@@ -303,7 +302,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EsConfigEntry) -> bool:
                 blocking=True,
                 return_response=True,
             )
-        except Exception:  # noqa: BLE001 - on log et on abandonne proprement
+        except Exception:  # on log et on abandonne proprement
             _LOGGER.exception("Échec du téléchargement de la pièce jointe CSV")
             return
 
@@ -313,7 +312,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EsConfigEntry) -> bool:
 
         try:
             await _async_import_content(hass, entry, content)
-        except Exception:  # noqa: BLE001 - un mail inattendu ne doit rien casser
+        except Exception:  # un mail inattendu ne doit rien casser
             _LOGGER.exception("Échec de l'import du CSV reçu par mail")
 
     entry.async_on_unload(hass.bus.async_listen(IMAP_EVENT, _handle_imap_event))

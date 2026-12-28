@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import calendar
 import csv
+import io
+import itertools
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-import io
 
 __all__ = ["TariffPeriod", "TariffTable", "compute_cumulative_cost", "parse_tariff_csv"]
 
@@ -139,7 +140,7 @@ def compute_cumulative_cost(
     total = 0.0
     result = [(points[0][0], 0.0)]
     missing: list[date] = []
-    for (day_a, index_a), (day_b, index_b) in zip(points, points[1:]):
+    for (day_a, index_a), (day_b, index_b) in itertools.pairwise(points):
         days = (day_b - day_a).days
         if days <= 0:
             continue
