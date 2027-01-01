@@ -15,8 +15,6 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          # Icône non soumise au dépôt home-assistant/brands.
-          ignore: brands
 
   hassfest:
     name: hassfest

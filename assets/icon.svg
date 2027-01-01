@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icône originale (non officielle) : cathédrale de Strasbourg et éclair. -->
+  <rect width="512" height="512" rx="112" fill="#0e5a8a"/>
+  <!-- Façade : tour nord et sa flèche unique à gauche, plateforme à droite. -->
+  <path fill="#fff" d="M168 36 L198 150 H232 V196 H412 V460 H100 V150 H138 Z"/>
+  <path fill="#ffc61a" stroke="#0e5a8a" stroke-width="18" stroke-linejoin="round" paint-order="stroke"
+        d="M288 220 L158 350 H240 L220 438 L354 302 H268 Z"/>
+</svg>

@@ -245,6 +245,7 @@ scripts/ha-dev.sh reset      # tout effacer (compte, statistiques)
 custom_components/es_strasbourg/   # l'intégration (assistant : config_flow.py)
 tests/                             # tests parseur, tarif, coût, intégration, assistant
 scripts/ha-dev.sh                  # instance HA jetable (podman/docker)
+assets/icon.svg                    # source de l'icône (PNG exportés dans brand/)
 hacs.json                          # métadonnées HACS
 requirements_test.txt              # dépendances de test (versions figées)
 scripts/generate_sample_csv.py     # génère les CSV d'exemple
