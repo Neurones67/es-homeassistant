@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from homeassistant.components.recorder import get_instance
@@ -243,6 +244,19 @@ def _register_fake_fetch_part(hass: HomeAssistant) -> list[dict]:
     return calls
 
 
+def _register_fake_seen(hass: HomeAssistant, error: Exception | None = None) -> list[dict]:
+    """Remplace imap.seen par un faux qui note les appels (et échoue si demandé)."""
+    calls: list[dict] = []
+
+    async def _seen(call: ServiceCall) -> None:
+        calls.append(dict(call.data))
+        if error:
+            raise error
+
+    hass.services.async_register("imap", "seen", _seen)
+    return calls
+
+
 def _imap_event(sender: str) -> dict:
     """Événement imap_content tel que reçu d'un vrai mail ES (HA 2026.9).
 
@@ -267,12 +281,14 @@ def _imap_event(sender: str) -> dict:
 
 async def test_imap_event_imports_attachment(es_hass: HomeAssistant) -> None:
     calls = _register_fake_fetch_part(es_hass)
+    seen = _register_fake_seen(es_hass)
 
     es_hass.bus.async_fire("imap_content", _imap_event(ES_SENDER))
     await es_hass.async_block_till_done()
     await async_wait_recording_done(es_hass)
 
     assert calls == [{"entry": "entry-test", "uid": "42", "part": "1"}]
+    assert seen == [{"entry": "entry-test", "uid": "42"}]
     expected = _expected_daily()
     changes = await _daily_changes(es_hass, min(expected), max(expected))
     assert changes == expected
@@ -310,6 +326,39 @@ def test_select_csv_part_skips_named_non_csv() -> None:
     assert _select_csv_part(parts) is None
     parts["2"] = {"content_type": "application/octet-stream"}
     assert _select_csv_part(parts) == "2"
+
+
+@pytest.mark.parametrize("failure", [{"return_value": 0}, {"side_effect": ValueError("boum")}])
+async def test_imap_event_failed_import_stays_unread(
+    es_hass: HomeAssistant, failure: dict
+) -> None:
+    """Rien d'importé (CSV vide, erreur) : le mail n'est pas marqué comme lu."""
+    calls = _register_fake_fetch_part(es_hass)
+    seen = _register_fake_seen(es_hass)
+
+    with patch("custom_components.es_strasbourg.async_import_records", **failure):
+        es_hass.bus.async_fire("imap_content", _imap_event(ES_SENDER))
+        await es_hass.async_block_till_done()
+
+    assert len(calls) == 1
+    assert seen == []
+
+
+async def test_imap_event_seen_failure_is_logged(
+    es_hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Un échec du marquage n'annule pas l'import : simple avertissement."""
+    _register_fake_fetch_part(es_hass)
+    seen = _register_fake_seen(es_hass, ServiceValidationError("serveur indisponible"))
+
+    es_hass.bus.async_fire("imap_content", _imap_event(ES_SENDER))
+    await es_hass.async_block_till_done()
+    await async_wait_recording_done(es_hass)
+
+    assert len(seen) == 1
+    assert "mail non marqué comme lu" in caplog.text
+    expected = _expected_daily()
+    assert await _daily_changes(es_hass, min(expected), max(expected))
 
 
 async def test_imap_event_other_sender_ignored(es_hass: HomeAssistant) -> None:

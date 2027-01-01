@@ -6,7 +6,7 @@ bord Énergie.
 
 Deux voies d'alimentation :
   * automatique : écoute l'événement ``imap_content`` émis par l'intégration IMAP,
-    télécharge la pièce jointe CSV et l'importe ;
+    télécharge la pièce jointe CSV, l'importe, puis marque le mail comme lu ;
   * manuelle : service ``es_strasbourg.import_csv`` pour un backfill depuis un
     fichier (utile pour l'historique initial).
 
@@ -311,9 +311,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: EsConfigEntry) -> bool:
             return
 
         try:
-            await _async_import_content(hass, entry, content)
-        except Exception:  # un mail inattendu ne doit rien casser
+            count = await _async_import_content(hass, entry, content)
+        except Exception:  #  un mail inattendu ne doit rien casser
             _LOGGER.exception("Échec de l'import du CSV reçu par mail")
+            return
+        if not count:
+            return  # rien d'importé : le mail reste non lu
+
+        # Avec le critère « UnSeen » de l'intégration IMAP, un mail lu n'est plus
+        # présenté ; le non-lu précédent, s'il existe, déclenche alors un événement.
+        try:
+            await hass.services.async_call(
+                IMAP_DOMAIN,
+                "seen",
+                {"entry": data["entry_id"], "uid": data["uid"]},
+                blocking=True,
+            )
+        except Exception:  # l'import est fait, on log seulement
+            _LOGGER.warning("CSV importé, mais mail non marqué comme lu", exc_info=True)
 
     entry.async_on_unload(hass.bus.async_listen(IMAP_EVENT, _handle_imap_event))
 

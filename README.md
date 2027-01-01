@@ -69,7 +69,7 @@ Ajoutez l'intégration **IMAP** (Paramètres → Appareils et services → Ajout
 | Nom d'utilisateur | `votre.adresse@gmail.com` |
 | Mot de passe | *mot de passe d'application* |
 | Dossier | `INBOX` (ou un label dédié, voir ci-dessous) |
-| Critère de recherche | `UnSeen UnDeleted` (défaut) — ou ciblez ES, ex. `FROM "strasbourg-electricite-reseaux.fr" UnDeleted` |
+| Critère de recherche | `UnSeen UnDeleted` (défaut) — ou ciblez ES, ex. `UnSeen UnDeleted FROM "strasbourg-electricite-reseaux.fr"` |
 
 > **Astuce Gmail** : créez un filtre qui applique un label `ES` aux mails d'ES,
 > et pointez le dossier IMAP sur `ES`. Les mails restent bien identifiés et le
@@ -78,6 +78,11 @@ Ajoutez l'intégration **IMAP** (Paramètres → Appareils et services → Ajout
 L'intégration IMAP émet alors un événement `imap_content` à chaque nouveau mail
 correspondant. **Aucune automation à écrire** : `es_strasbourg` écoute cet
 événement directement.
+
+Une fois son CSV importé, le mail est **marqué comme lu**. Gardez `UnSeen` dans le
+critère de recherche : c'est lui qui limite le traitement aux mails non lus. Si
+plusieurs mails non lus attendent, ils sont traités l'un après l'autre, du plus
+récent au plus ancien. Un mail dont l'import échoue reste non lu.
 
 ### 2. Intégration Électricité de Strasbourg
 
