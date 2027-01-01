@@ -1,6 +1,7 @@
 {
   "domain": "es_strasbourg",
   "name": "Électricité de Strasbourg",
+  "categories": ["energy.meters_monitoring"],
   "codeowners": ["@neurones67"],
   "config_flow": true,
   "dependencies": ["imap", "recorder"],
